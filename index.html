@@ -299,3 +299,66 @@ window.showPurchasedAccount=async(orderId)=>{
  activeOrderPassword=String(data.account_password||'');
  showModal(`<h2>Tài khoản của bạn</h2><p class="muted small">Đơn hàng #${Number(data.id)}</p><label>Tên tài khoản<input readonly value="${esc(data.account_username||'')}"></label><label>Mật khẩu</label><div class="row" style="gap:8px"><input id="modalOrderPassword" type="password" readonly value="${esc(activeOrderPassword)}" style="flex:1"><button class="secondary" id="modalPasswordEye" onclick="toggleModalOrderPassword()" aria-label="Hiện mật khẩu">👁</button></div><div class="actions"><button class="secondary" onclick="closeModal()">Đóng</button></div>`);
 };
+window.toggleModalOrderPassword=()=>{const input=$('modalOrderPassword'),btn=$('modalPasswordEye');if(!input||!btn)return;const reveal=input.type==='password';input.type=reveal?'text':'password';btn.textContent=reveal?'🙈':'👁';btn.setAttribute('aria-label',reveal?'Ẩn mật khẩu':'Hiện mật khẩu')};
+async function loadCustomerRequests(){
+ if(!currentUser)return;
+ const [topups,services]=await Promise.all([
+  db.from('topup_requests').select('id,amount,note,status,admin_note,created_at,reviewed_at').eq('user_id',currentUser.id).order('created_at',{ascending:false}).limit(50),
+  db.from('service_orders').select('id,service_type,description,contact_info,status,admin_note,created_at').eq('user_id',currentUser.id).order('created_at',{ascending:false}).limit(50)
+ ]);
+ $('myTopups').innerHTML=topups.error?`<div class="empty">${esc(topups.error.message)}</div>`:(!topups.data?.length?'<div class="empty">Chưa gửi yêu cầu nạp tiền.</div>':topups.data.map(x=>`<div class="item"><div class="row"><b>Yêu cầu nạp #${esc(x.id)} · ${money(x.amount)}</b>${statusPill(x.status,'topup')}</div><p class="muted small">${x.created_at?new Date(x.created_at).toLocaleString('vi-VN'):''}</p><button class="secondary" onclick="showRequestDetail('topup',${Number(x.id)})">Xem chi tiết</button></div>`).join(''));
+ $('myServices').innerHTML=services.error?`<div class="empty">${esc(services.error.message)}</div>`:(!services.data?.length?'<div class="empty">Chưa gửi yêu cầu dịch vụ.</div>':services.data.map(x=>`<div class="item"><div class="row"><b>${esc(x.service_type)} · #${esc(x.id)}</b>${statusPill(x.status,'service')}</div><p class="muted small">${x.created_at?new Date(x.created_at).toLocaleString('vi-VN'):''}</p><button class="secondary" onclick="showRequestDetail('service',${Number(x.id)})">Xem chi tiết</button></div>`).join(''));
+}
+window.showRequestDetail=async(kind,id)=>{
+ if(!currentUser)return;
+ const table=kind==='topup'?'topup_requests':'service_orders';
+ const fields=kind==='topup'?'id,amount,note,status,admin_note,created_at,reviewed_at':'id,service_type,description,contact_info,status,admin_note,created_at';
+ const {data,error}=await db.from(table).select(fields).eq('id',id).eq('user_id',currentUser.id).maybeSingle();
+ if(error||!data){toast('Không tải được chi tiết yêu cầu.');return}
+ const isTopup=kind==='topup';
+ const title=isTopup?'Chi tiết yêu cầu nạp tiền':'Chi tiết yêu cầu dịch vụ';
+ const details=isTopup?`<p><b>Số tiền:</b> ${money(data.amount)}</p><p><b>Ghi chú:</b> ${esc(data.note||'Không có')}</p>`:`<p><b>Loại dịch vụ:</b> ${esc(data.service_type)}</p><p><b>Mô tả:</b> ${esc(data.description)}</p><p><b>Liên hệ:</b> ${esc(data.contact_info||'Không cung cấp')}</p>`;
+ showModal(`<h2>${title}</h2><p>Mã yêu cầu: #${Number(data.id)}</p>${details}<p><b>Trạng thái:</b> ${statusPill(data.status,kind)}</p><p><b>Ghi chú Admin:</b> ${esc(data.admin_note||'Chưa có')}</p><p class="muted small">${data.created_at?new Date(data.created_at).toLocaleString('vi-VN'):''}</p><button class="secondary" onclick="closeModal()">Đóng</button>`);
+};
+window.requestTopup=async()=>{
+ if(!currentUser)return toast('Vui lòng đăng nhập.');
+ const amount=Number($('topupAmount').value),note=[$('topupMethod').value,$('topupNote').value.trim()].filter(Boolean).join(' · ');
+ if(!Number.isSafeInteger(amount)||amount<=0){setStatus('topupStatus','Nhập số tiền hợp lệ lớn hơn 0.');return}
+ setStatus('topupStatus','Đang gửi yêu cầu...');
+ const {data,error}=await db.rpc('request_topup',{p_amount:amount,p_note:note||null});
+ if(error){setStatus('topupStatus','Gửi yêu cầu lỗi: '+error.message);return}
+ $('topupAmount').value='';$('topupNote').value='';setStatus('topupStatus','Đã gửi yêu cầu. Chờ Admin kiểm tra và duyệt.');await loadCustomerRequests();toast('Đã gửi yêu cầu nạp tiền.');
+};
+window.createServiceOrder=async()=>{
+ if(!currentUser)return toast('Vui lòng đăng nhập.');
+ const service_type=$('serviceType').value,description=$('serviceDescription').value.trim(),contact_info=$('serviceContact').value.trim();
+ if(!service_type){setStatus('serviceStatus','Vui lòng chọn loại dịch vụ.');return}
+ if(!description){setStatus('serviceStatus','Hãy mô tả dịch vụ cần hỗ trợ.');return}
+ setStatus('serviceStatus','Đang gửi yêu cầu...');
+ const {data,error}=await db.rpc('create_service_order',{p_service_type:service_type,p_description:description,p_contact_info:contact_info||null});
+ if(error){setStatus('serviceStatus','Gửi yêu cầu lỗi: '+error.message);return}
+ $('serviceDescription').value='';$('serviceContact').value='';setStatus('serviceStatus','Đã gửi yêu cầu dịch vụ.');await loadCustomerRequests();toast('Đã gửi yêu cầu dịch vụ.');
+};
+window.adminTab=(tab,button)=>{$$('.adminTab').forEach(x=>x.classList.add('hidden'));$('tab-'+tab).classList.remove('hidden');$$('#adminTabs button').forEach(x=>x.classList.remove('active'));if(button)button.classList.add('active');if(isAdmin)loadAdmin()};
+async function loadAdmin(){
+ if(!isAdmin||!currentUser)return;setStatus('adminStatus','Đang tải dữ liệu quản trị...');
+ const results=await Promise.all([
+  db.from('products').select('*').order('created_at',{ascending:false}),
+  db.from('orders').select('id,user_id,product_id,amount,status,created_at').order('created_at',{ascending:false}).limit(100),
+  db.from('profiles').select('id,username,created_at').order('created_at',{ascending:false}).limit(100),
+  db.from('wallets').select('balance').eq('user_id',currentUser.id).maybeSingle(),
+  db.from('transactions').select('id,amount,type,status,reference,created_at').eq('user_id',currentUser.id).order('created_at',{ascending:false}).limit(100),
+  db.from('account_inventory').select('id,product_id,status,sold_to,sold_at,created_at').order('created_at',{ascending:false}).limit(100),
+  db.from('topup_requests').select('id,user_id,amount,note,status,admin_note,created_at').order('created_at',{ascending:false}).limit(100),
+  db.from('service_orders').select('id,user_id,service_type,description,contact_info,status,admin_note,created_at').order('created_at',{ascending:false}).limit(100),
+  db.from('discount_codes').select('*').order('created_at',{ascending:false}).limit(200)
+ ]);
+ const [pr,orr,cr,wr,tr,ir,tur,sr,cor]=results;
+ const products=pr.data||[],orders=orr.data||[],customers=cr.data||[],transactions=tr.data||[],inventory=ir.data||[],topups=tur.data||[],services=sr.data||[];allAdminProducts=products;
+ [pr,orr,cr,wr,tr,ir,tur,sr,cor].filter(x=>x.error).forEach(x=>console.warn(x.error.message));
+ $('adminWalletBalance').textContent=money(wr.data?.balance||0);
+ $('overviewData').innerHTML=`<div class="grid"><div class="card"><div class="muted">Sản phẩm</div><div class="stat">${products.length}</div></div><div class="card"><div class="muted">Đơn hàng</div><div class="stat">${orders.length}</div></div><div class="card"><div class="muted">Khách hàng</div><div class="stat">${customers.length}</div></div><div class="card"><div class="muted">Kho khả dụng</div><div class="stat">${inventory.filter(x=>x.status==='available').length}</div></div></div>`;
+ $('adminProducts').innerHTML=pr.error?`<div class="empty">${esc(pr.error.message)}</div>`:products.length?products.map(p=>`<div class="item"><div class="row"><div><b>${esc(p.name)}</b><div class="muted small">${esc(p.game||'')}</div><div class="price">${money(p.price)}</div><span class="pill">${p.is_active?'Đang bán':'Đã ẩn'}</span></div><div class="actions"><button class="secondary" onclick="editProduct(${Number(p.id)})">Sửa</button><button class="secondary" onclick="toggleProduct(${Number(p.id)},${!p.is_active})">${p.is_active?'Ẩn':'Hiện'}</button></div></div></div>`).join(''):'<div class="empty">Chưa có sản phẩm.</div>';
+ $('adminOrders').innerHTML=orr.error?`<div class="empty">${esc(orr.error.message)}</div>`:orders.length?orders.map(o=>`<div class="item"><b>Đơn #${esc(o.id)} · ${money(o.amount)}</b><p class="muted small">Khách ID: ${esc(o.user_id)}</p><p class="small">Sản phẩm ID: ${esc(o.product_id)} · ${esc(o.status)}</p><p class="muted small">${o.created_at?new Date(o.created_at).toLocaleString('vi-VN'):''}</p></div>`).join(''):'<div class="empty">Chưa có đơn hàng.</div>';
+ $('adminCustomers').innerHTML=cr.error?`<div class="empty">${esc(cr.error.message)}</div>`:customers.length?customers.map(c=>`<div class="item"><b>${esc(c.username||'Khách hàng')}</b><p class="muted small">${esc(c.id)}</p></div>`).join(''):'<div class="empty">Chưa có khách hàng.</div>';
+ const txHtml=tr.error?`<div class="empty">${esc(tr.error.message)}</div>`:transactions.length?
