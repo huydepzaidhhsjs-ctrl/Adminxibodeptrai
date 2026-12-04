@@ -97,3 +97,64 @@ input,textarea,select{background:#081226;border-color:#314766}
  <div id="adminArea" class="hidden"><div class="row"><span id="adminIdentity" class="muted"></span><button class="danger" onclick="logout()">Đăng xuất</button></div>
   <div class="tabs" id="adminTabs"><button class="active" data-tab="overview" onclick="adminTab('overview',this)">Tổng quan</button><button data-tab="products" onclick="adminTab('products',this)">Sản phẩm</button><button data-tab="orders" onclick="adminTab('orders',this)">Đơn hàng</button><button data-tab="customers" onclick="adminTab('customers',this)">Khách hàng</button><button data-tab="coupons" onclick="adminTab('coupons',this)">Mã giảm giá</button><button data-tab="topups" onclick="adminTab('topups',this)">Duyệt nạp tiền</button><button data-tab="services" onclick="adminTab('services',this)">Đơn dịch vụ</button><button data-tab="wallets" onclick="adminTab('wallets',this)">Ví Admin</button><button data-tab="transactions" onclick="adminTab('transactions',this)">Giao dịch</button><button data-tab="inventory" onclick="adminTab('inventory',this)">Kho</button><button data-tab="settings" onclick="adminTab('settings',this)">Thông báo</button><button data-tab="banner" onclick="adminTab('banner',this)">Banner & ảnh nền</button></div><div id="adminStatus" class="status"></div>
   <div id="tab-overview" class="panel adminTab"><h3>Tổng quan</h3><div id="overviewData">Đang t
+  <div id="tab-products" class="panel adminTab hidden"><h3 id="productFormTitle">Thêm sản phẩm</h3><input id="editProductId" type="hidden"><div class="formgrid"><label>Tên sản phẩm<input id="pName" maxlength="100"></label><label>Game<input id="pGame" maxlength="60" placeholder="Roblox, Free Fire, Liên Quân..."></label><label>Danh mục chính<input id="pMainCategory" maxlength="80" placeholder="Ví dụ: Tài khoản game"></label><label>Danh mục phụ<input id="pSubCategory" maxlength="80" placeholder="Ví dụ: Acc VIP"></label><label>Ảnh danh mục phụ<input id="pSubImage" type="url" placeholder="https://.../category.jpg"></label><label>Mở bán lúc (để trống = bán ngay)<input id="pAvailableAt" type="datetime-local"></label><label>Giá VNĐ<input id="pPrice" type="number" min="0" step="1000"></label><label>Link ảnh<input id="pImage" type="url"></label><label class="wide">Mô tả<textarea id="pDescription"></textarea></label><button class="wide" onclick="saveProduct()">Lưu sản phẩm</button><button class="wide secondary hidden" id="cancelEdit" onclick="resetProductForm()">Hủy sửa</button></div><h3>Danh sách sản phẩm</h3><div id="adminProducts"></div></div>
+  <div id="tab-orders" class="panel adminTab"><h3>Tất cả đơn hàng</h3><div id="adminOrders"></div></div><div id="tab-customers" class="panel adminTab hidden"><h3>Khách hàng</h3><div id="adminCustomers"></div></div>
+  <div id="tab-coupons" class="panel adminTab hidden"><h3>Tạo mã giảm giá</h3><div class="formgrid"><label>Mã giảm giá<input id="couponCode" maxlength="50" placeholder="VD: MHXIBO10"></label><label>Loại giảm<select id="couponType"><option value="percent">Phần trăm (%)</option><option value="fixed">Số tiền (VNĐ)</option></select></label><label>Giá trị giảm<input id="couponValue" type="number" min="1" step="1"></label><label>Số lượt dùng tối đa<input id="couponMaxUses" type="number" min="1" placeholder="Để trống = không giới hạn"></label><label>Hạn sử dụng<input id="couponExpires" type="datetime-local"></label><button class="wide" onclick="createCoupon()">Tạo mã giảm giá</button></div><h3>Danh sách mã giảm giá</h3><div id="adminCoupons"></div></div>
+  <div id="tab-topups" class="panel adminTab hidden"><h3>Yêu cầu nạp tiền</h3><label>Ghi chú xử lý của Admin<input id="topupAdminNote" maxlength="300" placeholder="Không bắt buộc"></label><div id="adminTopups"></div></div>
+  <div id="tab-services" class="panel adminTab hidden"><h3>Đơn dịch vụ</h3><label>Ghi chú xử lý của Admin<input id="serviceAdminNote" maxlength="300" placeholder="Không bắt buộc"></label><div id="adminServices"></div></div>
+  <div id="tab-wallets" class="panel adminTab hidden"><h3>Ví Admin của tôi</h3><p class="muted">Chỉ điều chỉnh số dư của tài khoản Admin đang đăng nhập.</p><p>Số dư: <span id="adminWalletBalance" class="balance">0 đ</span></p><label>Số tiền (+ cộng, - trừ)<input id="walletAmount" type="number" step="1000"></label><label>Ghi chú<input id="walletNote" maxlength="150" value="Admin điều chỉnh"></label><button onclick="adjustWallet()">Xác nhận điều chỉnh</button><h3>Lịch sử ví Admin</h3><div id="adminWallets"></div></div>
+  <div id="tab-transactions" class="panel adminTab hidden"><h3>Giao dịch của Admin</h3><div id="adminTransactions"></div></div>
+  <div id="tab-inventory" class="panel adminTab hidden"><h3>Thêm mặt hàng vào kho</h3><label>Sản phẩm<select id="stockProduct"></select></label><label>Mã mặt hàng<input id="stockUsername" autocomplete="off"></label><label>Thông tin mặt hàng<input id="stockPassword" autocomplete="off"></label><button onclick="addStock()">Thêm vào kho</button><p class="muted small">Chỉ quản trị viên được quản lý kho. Không nhập mật khẩu cá nhân hoặc thông tin đăng nhập của người khác.</p><h3>Kho hiện tại</h3><div id="adminInventory"></div></div>
+  <div id="tab-settings" class="panel adminTab hidden"><h3>Thông báo cửa hàng</h3><label>Tiêu đề<input id="settingTitle" maxlength="100"></label><label>Nội dung<textarea id="settingMessage"></textarea></label><label><input id="settingEnabled" type="checkbox" style="width:auto"> Hiển thị thông báo ở cửa hàng</label><button onclick="saveSettings()">Lưu thông báo</button></div>
+  <div id="tab-banner" class="panel adminTab hidden"><h3>Logo Shop</h3><label>Link ảnh logo<input id="settingLogoImage" type="url" placeholder="https://.../logo.png"></label><div class="image-preview"><img id="logoPreview" alt="Xem trước logo" class="hidden"></div><div class="actions"><button class="secondary" onclick="previewImageLink('settingLogoImage','logoPreview')">Xem trước logo</button><button onclick="saveLogo()">Lưu logo</button><button class="danger" onclick="clearLogo()">Gỡ logo</button></div><div class="divider"></div><h3>Banner / ảnh nền cửa hàng</h3><p class="muted">Dán link ảnh trực tiếp công khai (JPG, PNG, WEBP, GIF hoặc link CDN trả về ảnh). Link trang tìm kiếm Google hay trang xem ảnh không phải link ảnh trực tiếp.</p><label>Đường dẫn ảnh banner<input id="settingHeroImage" type="url" placeholder="https://.../banner.jpg"></label><div class="image-preview"><img id="heroPreview" alt="Xem trước banner" class="hidden"></div><div class="actions"><button class="secondary" onclick="previewImageLink('settingHeroImage','heroPreview')">Xem trước banner</button><button onclick="saveBanner()">Lưu banner</button><button class="danger" onclick="clearBanner()">Gỡ banner</button></div></div>
+ </div>
+</section><footer>© Shop MHXibo · Supabase</footer></main>
+<nav class="bottom-nav"><button id="navShop" class="active" onclick="view('shop')">⌂ Cửa hàng</button><button id="navTopup" onclick="view('topup')">＋ Nạp tiền</button><button id="navServices" onclick="view('services')">✦ Dịch vụ</button><button id="navHistory" onclick="view('history')">▤ Lịch sử</button></nav><div id="modalRoot"></div><div id="toastRoot"></div>
+<script>
+(()=>{'use strict';
+const SUPABASE_URL='https://foijcmzolmpjmgoxikgw.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY='sb_publishable_XmR8pTIpOh-XONHQM9vRAg_Vei0znHU';
+if(!window.supabase){document.body.innerHTML='<p style="padding:20px;color:white">Không tải được thư viện Supabase. Kiểm tra kết nối mạng rồi tải lại.</p>';return}
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+const $=id=>{
+ const found=document.getElementById(id);
+ if(found)return found;
+ console.error('Shop MHXibo: thiếu phần tử giao diện #'+id);
+ const fallback=document.createElement('div');fallback.id=id;fallback.hidden=true;
+ document.body.appendChild(fallback);return fallback;
+}, $$=s=>[...document.querySelectorAll(s)];
+const money=n=>new Intl.NumberFormat('vi-VN').format(Number(n)||0)+' đ';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let currentUser=null,isAdmin=false,allProducts=[],selectedCategory='Tất cả',toastTimer=null,activeOrderPassword='';
+function applyTheme(theme){const t=theme==='light'?'light':'dark';document.documentElement.dataset.theme=t;const b=$('themeToggle');if(b)b.textContent=t==='light'?'🌙 Tối':'☀️ Sáng';try{localStorage.setItem('mhxibo-theme',t)}catch(e){}}
+window.toggleTheme=()=>applyTheme(document.documentElement.dataset.theme==='light'?'dark':'light');
+try{applyTheme(localStorage.getItem('mhxibo-theme')||'dark')}catch(e){applyTheme('dark')}
+function toast(msg){$('toastRoot').innerHTML=`<div class="toast">${esc(msg)}</div>`;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toastRoot').replaceChildren(),3000)}
+function setStatus(id,msg){if($(id))$(id).textContent=msg||''}
+function statusLabel(status,kind){const map=kind==='topup'?{pending:'Chờ xử lý',approved:'Thành công',rejected:'Bị từ chối'}:{pending:'Chờ xử lý',processing:'Đang xử lý',completed:'Thành công',rejected:'Bị từ chối',cancelled:'Đã hủy'};return map[String(status||'').toLowerCase()]||String(status||'Chưa xác định')}
+function statusPill(status,kind){const s=String(status||'').toLowerCase();const good=(kind==='topup'&&s==='approved')||(kind==='service'&&s==='completed');const bad=s==='rejected'||s==='cancelled';return `<span class="pill" style="${good?'background:#145b45;color:#b8ffe2':bad?'background:#612b3a;color:#ffd7df':'background:#263c60;color:#d9e8ff'}">${esc(statusLabel(s,kind))}</span>`}
+function errorText(e){return e?.message||String(e||'Lỗi không xác định')}
+function showModal(html){$('modalRoot').innerHTML=`<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">${html}</div></div>`}
+function closeModal(){const root=$('modalRoot');if(root)root.replaceChildren()}
+window.closeModal=closeModal;
+function updateIdentity(){
+ isAdmin=!!currentUser&&currentUser.app_metadata?.role==='admin';
+ $('userLabel').textContent=currentUser?(isAdmin?'Admin':(currentUser.user_metadata?.username||currentUser.email||'Đã đăng nhập')):'';
+ $('welcome').textContent=currentUser?'Xin chào, '+(currentUser.user_metadata?.username||currentUser.email||'bạn'):'Bạn chưa đăng nhập.';
+ $('adminLogin').classList.toggle('hidden',isAdmin);$('adminArea').classList.toggle('hidden',!isAdmin);
+ if(currentUser){$('authForms').classList.add('hidden');$('profileBox').classList.remove('hidden');$('profileEmail').textContent=currentUser.user_metadata?.username||currentUser.email||'Tài khoản';$('profileName').textContent=currentUser.user_metadata?.username||'Khách hàng'}
+ else{$('authForms').classList.remove('hidden');$('profileBox').classList.add('hidden');$('headBalance').textContent='—';$('walletBalance').textContent='0 đ';$('adminWalletBalance').textContent='0 đ'}
+}
+async function refreshSession(){
+ const {data,error}=await db.auth.getSession();if(error)console.warn(error.message);
+ currentUser=data?.session?.user||null;updateIdentity();
+ if(currentUser)await loadWallet();
+}
+window.view=id=>{
+ ['shop','wheel','account','topup','services','history','admin'].forEach(x=>$(x).classList.toggle('hidden',x!==id));
+ ['Shop','Topup','Services','History'].forEach(x=>{const el=$('nav'+x);if(el)el.classList.toggle('active',id===x.toLowerCase())});
+ if(id==='shop'){loadProducts();loadNotice()}
+ if(id==='wheel'){drawWheel();renderWheelHistory()}
+ if(['account','history','topup','services'].includes(id)){if(!currentUser){toast('Vui lòng đăng nhập trước.');['shop','wheel','account','topup','services','history','admin'].forEach(x=>$(x).classList.toggle('hidden',x!=='account'));return}refreshCustomer()}
+ if(id==='admin'){if(isAdmin){$('adminLogin').classList.add('hidden');$('adminArea').classList.remove('hidden');loadAdmin()}else{$('adminLogin').classList.remove('hidden');$('adminArea').classList.add('hidden')}}
+};
