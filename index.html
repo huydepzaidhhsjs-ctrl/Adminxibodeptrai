@@ -208,3 +208,94 @@ async function loadWallet(){
  if(error){setStatus('authStatus','Không đọc được ví: '+error.message);return}
  const b=Number(data?.balance||0);$('headBalance').textContent=money(b);$('walletBalance').textContent=money(b);if(isAdmin)$('adminWalletBalance').textContent=money(b);
 }
+function usernameAuthEmail(username){return username.trim().toLowerCase()+'@users.shopmhxibo.invalid'}
+window.signup=async()=>{
+ const username=$('signupName').value.trim().toLowerCase(),contactEmail=$('signupEmail').value.trim(),password=$('signupPassword').value;
+ if(!/^[a-z0-9._-]{3,24}$/.test(username)){setStatus('authStatus','Tên tài khoản không hợp lệ. Dùng 3–24 ký tự: chữ không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang.');return}
+ if(contactEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)){setStatus('authStatus','Email liên hệ không hợp lệ.');return}
+ if(password.length<8){setStatus('authStatus','Mật khẩu phải có ít nhất 8 ký tự.');return}
+ const btn=document.querySelector('#signupForm button[onclick="signup()"]');
+ if(btn){btn.disabled=true;btn.textContent='Đang tạo tài khoản...'}
+ setStatus('authStatus','Đang kiểm tra và tạo tài khoản...');
+ try{
+   const authEmail=usernameAuthEmail(username);
+   const {data,error}=await db.auth.signUp({email:authEmail,password,options:{data:{username,contact_email:contactEmail||null,display_name:username}}});
+   if(error){
+     const m=String(error.message||'').toLowerCase();
+     if(m.includes('already registered')||m.includes('already been registered')||m.includes('duplicate')||m.includes('unique constraint')||m.includes('user already exists')){
+       setStatus('authStatus','Tên tài khoản đã có người sử dụng. Vui lòng chọn tên khác.');
+     }else if(m.includes('rate limit')||m.includes('email rate limit')||m.includes('too many requests')){
+       setStatus('authStatus','Supabase đang giới hạn số lần đăng ký/gửi email. Hãy vào Supabase → Authentication → Sign In / Providers → Email và tắt Confirm email, sau đó chờ giới hạn được mở lại rồi thử lại. Không bấm đăng ký liên tục.');
+     }else if(m.includes('password')&&(m.includes('weak')||m.includes('short'))){
+       setStatus('authStatus','Mật khẩu chưa đủ mạnh. Hãy dùng ít nhất 8 ký tự.');
+     }else{
+       console.error('Signup error:',error);
+       setStatus('authStatus','Đăng ký thất bại: '+error.message);
+     }
+     return;
+   }
+   if(data.session&&data.user){
+     setStatus('authStatus','Đăng ký thành công! Tài khoản '+username+' đã được tạo.');
+     currentUser=data.user;updateIdentity();await loadWallet();toast('Đăng ký thành công. Chào mừng bạn đến Shop MHXibo!');
+   }else if(data.user){
+     setStatus('authStatus','Supabase đã nhận yêu cầu nhưng chưa tạo phiên đăng nhập. Hãy tắt Confirm email trong Supabase Auth để đăng ký chỉ bằng tên tài khoản, sau đó đăng ký lại.');
+   }else{
+     setStatus('authStatus','Đăng ký thất bại: Supabase không trả về thông tin tài khoản. Vui lòng thử lại sau.');
+   }
+ }catch(e){
+   console.error('Signup exception:',e);
+   setStatus('authStatus','Đăng ký thất bại: '+(e?.message||'Lỗi kết nối. Vui lòng thử lại.'));
+ }finally{
+   if(btn){btn.disabled=false;btn.textContent='Tạo tài khoản'}
+ }
+};
+window.login=async()=>{
+ const identity=$('loginEmail').value.trim();if(!identity){setStatus('authStatus','Nhập tên tài khoản hoặc email.');return}
+ const authEmail=identity.includes('@')?identity:usernameAuthEmail(identity);
+ setStatus('authStatus','Đang đăng nhập...');
+ const {data,error}=await db.auth.signInWithPassword({email:authEmail,password:$('loginPassword').value});
+ if(error){setStatus('authStatus','Đăng nhập lỗi: '+error.message);return}
+ $('loginPassword').value='';currentUser=data.user;updateIdentity();await loadWallet();await refreshCustomer();toast('Đăng nhập thành công');
+};
+window.loginAdmin=async()=>{
+ setStatus('adminLoginStatus','Đang đăng nhập...');
+ const {data,error}=await db.auth.signInWithPassword({email:$('adminEmail').value.trim(),password:$('adminPassword').value});
+ if(error){setStatus('adminLoginStatus','Lỗi: '+error.message);return}
+ currentUser=data.user;updateIdentity();$('adminPassword').value='';
+ if(!isAdmin){await db.auth.signOut();currentUser=null;updateIdentity();setStatus('adminLoginStatus','Tài khoản này không có quyền Admin.');return}
+ setStatus('adminLoginStatus','Đăng nhập Admin thành công.');$('adminIdentity').textContent='Admin: '+(currentUser.email||'');await loadWallet();await loadAdmin();toast('Đăng nhập Admin thành công');
+};
+window.logout=async()=>{const {error}=await db.auth.signOut();if(error){toast('Đăng xuất lỗi: '+error.message);return}currentUser=null;updateIdentity();view('shop');toast('Đã đăng xuất')};
+window.buyProduct=id=>{
+ const p=allProducts.find(x=>Number(x.id)===Number(id));if(!p){toast('Sản phẩm không còn khả dụng.');return}
+ if(p.available_at&&new Date(p.available_at).getTime()>Date.now()){toast('Sản phẩm chưa mở bán. Còn '+timeLeft(p.available_at));return}
+ if(!currentUser){toast('Bạn cần đăng nhập trước khi mua.');view('account');return}
+ showModal(`<h2>Xác nhận mua hàng</h2><p><b>${esc(p.name)}</b></p><p class="price">${money(p.price)}</p><p class="muted small">Số lượng còn: ${Number(p.stock_count)||0}</p><label>Mã giảm giá (nếu có)<input id="purchaseCoupon" maxlength="50" placeholder="Nhập mã giảm giá"></label><div class="actions"><button class="secondary" onclick="window.closeModal()">Hủy</button><button id="confirmPurchase" onclick="confirmBuy(${Number(p.id)})">Xác nhận mua</button></div><div id="purchaseStatus" class="status"></div>`);
+};
+window.confirmBuy=async id=>{
+ const btn=$('confirmPurchase');if(!btn)return;btn.disabled=true;btn.textContent='Đang xử lý...';
+ const coupon=$('purchaseCoupon').value.trim();
+ const {data,error}=await db.rpc('purchase_product',{p_product_id:id,p_discount_code:coupon||null});
+ if(error){setStatus('purchaseStatus','Mua hàng thất bại: '+error.message);btn.disabled=false;btn.textContent='Thử lại';return}
+ if(!data||data.success!==true){setStatus('purchaseStatus',data?.message||'Không thể mua sản phẩm.');btn.disabled=false;btn.textContent='Thử lại';return}
+ closeModal();
+ showModal(`<h2>Đặt hàng thành công</h2><p>${esc(data.product_name||'Sản phẩm')}</p><p>Thanh toán: <b class="price">${money(data.amount)}</b></p><p class="muted">Đơn hàng đã được ghi nhận. Xem trạng thái và hướng dẫn nhận hàng trong mục Lịch sử.</p><button style="width:100%" onclick="window.goToOrderHistory()">Xem lịch sử đơn hàng</button>`);
+ await Promise.all([loadProducts(),loadWallet(),refreshCustomer()]);
+ toast('Đơn hàng đã hoàn tất');
+};
+window.refreshCustomer=async()=>{
+ if(!currentUser){$('myOrders').innerHTML='<div class="empty">Đăng nhập để xem lịch sử.</div>';$('myTransactions').innerHTML='<div class="empty">Đăng nhập để xem lịch sử.</div>';$('myTopups').innerHTML='<div class="empty">Đăng nhập để xem lịch sử.</div>';$('myServices').innerHTML='<div class="empty">Đăng nhập để xem lịch sử.</div>';return}
+ const [or,tr]=await Promise.all([
+  db.from('orders').select('id,amount,status,created_at,product_id,account_username,account_password,discount_code,discount_amount,original_amount').eq('user_id',currentUser.id).order('created_at',{ascending:false}).limit(50),
+  db.from('transactions').select('id,amount,type,status,reference,created_at').eq('user_id',currentUser.id).order('created_at',{ascending:false}).limit(50)
+ ]);
+ $('myOrders').innerHTML=or.error?`<div class="empty">Lỗi đơn hàng: ${esc(or.error.message)}</div>`:(!or.data?.length?'<div class="empty">Bạn chưa có đơn hàng.</div>':or.data.map(o=>`<div class="item"><div class="row"><b>Đơn hàng #${esc(o.id)}</b><span class="pill">${esc(statusLabel(o.status,'service'))}</span></div><p class="muted small">${o.created_at?new Date(o.created_at).toLocaleString('vi-VN'):''}</p><p>Thanh toán: <b class="price">${money(o.amount)}</b></p>${o.discount_code?`<p class="small">Mã giảm: ${esc(o.discount_code)} · Giảm ${money(o.discount_amount)}</p>`:''}${o.account_username?`<button class="secondary" onclick="showPurchasedAccount(${Number(o.id)})">Xem tài khoản đã mua</button>`:'<span class="muted small">Không có thông tin tài khoản kèm theo.</span>'}</div>`).join(''));
+ $('myTransactions').innerHTML=tr.error?`<div class="empty">Lỗi giao dịch: ${esc(tr.error.message)}</div>`:(!tr.data?.length?'<div class="empty">Chưa có giao dịch.</div>':tr.data.map(t=>`<div class="item"><b>${esc(t.type)} · ${money(t.amount)}</b><p class="muted small">${t.created_at?new Date(t.created_at).toLocaleString('vi-VN'):''}</p><p class="small">Trạng thái: ${esc(t.status||'')}</p><p class="small">${esc(t.reference||'')}</p></div>`).join(''));
+ await loadCustomerRequests();
+};
+window.showPurchasedAccount=async(orderId)=>{
+ const {data,error}=await db.from('orders').select('id,account_username,account_password').eq('id',orderId).eq('user_id',currentUser?.id||'').maybeSingle();
+ if(error||!data){toast('Không tải được thông tin tài khoản của đơn hàng.');return}
+ activeOrderPassword=String(data.account_password||'');
+ showModal(`<h2>Tài khoản của bạn</h2><p class="muted small">Đơn hàng #${Number(data.id)}</p><label>Tên tài khoản<input readonly value="${esc(data.account_username||'')}"></label><label>Mật khẩu</label><div class="row" style="gap:8px"><input id="modalOrderPassword" type="password" readonly value="${esc(activeOrderPassword)}" style="flex:1"><button class="secondary" id="modalPasswordEye" onclick="toggleModalOrderPassword()" aria-label="Hiện mật khẩu">👁</button></div><div class="actions"><button class="secondary" onclick="closeModal()">Đóng</button></div>`);
+};
